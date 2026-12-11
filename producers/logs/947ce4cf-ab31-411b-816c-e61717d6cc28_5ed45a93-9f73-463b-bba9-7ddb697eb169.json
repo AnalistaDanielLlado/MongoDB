@@ -1,0 +1,8 @@
+{
+    "log_id": "5ed45a93-9f73-463b-bba9-7ddb697eb169",
+    "producer_id": "947ce4cf-ab31-411b-816c-e61717d6cc28",
+    "device_type": "THERMOSTAT",
+    "value_type": "NORMAL",
+    "temperature": 25.4,
+    "humidity": 30.3
+}

@@ -1,0 +1,8 @@
+{
+    "log_id": "32d74d8c-df9f-44f6-af13-519657fede63",
+    "producer_id": "b6207466-3c0f-4a51-9285-86d6626a0707",
+    "device_type": "AIR_QUALITY",
+    "value_type": "INVALID",
+    "co2_level": 351.0,
+    "particle_level": -66
+}

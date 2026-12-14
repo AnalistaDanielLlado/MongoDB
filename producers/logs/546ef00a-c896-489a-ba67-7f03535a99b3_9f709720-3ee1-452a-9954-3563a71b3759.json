@@ -1,0 +1,8 @@
+{
+    "log_id": "9f709720-3ee1-452a-9954-3563a71b3759",
+    "producer_id": "546ef00a-c896-489a-ba67-7f03535a99b3",
+    "device_type": "THERMOSTAT",
+    "value_type": "OUTLIER",
+    "temperature": 38.2,
+    "humidity": 76.8
+}

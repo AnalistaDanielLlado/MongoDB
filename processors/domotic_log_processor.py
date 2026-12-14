@@ -1,50 +1,221 @@
 
 import json
+import math
 import time
+from numbers import Real
 from pathlib import Path
+
+from filelock import FileLock, Timeout
+from pymongo.errors import PyMongoError
+
 from DBConnection import DBConnection
 
 
+# Configuración
 BASE_DIR = Path(__file__).resolve().parent.parent
 LOGS_DIR = BASE_DIR / "logs"
+REJECTED_DIR = LOGS_DIR / "not_valid"
 
 PROCESSING_DELAY_SECONDS = 10
+LOCK_TIMEOUT_SECONDS = 10
 
 
-def _write_log(log_to_write: Path):
-    print("*TRACE* write_log")
-    print("*TRACE* Intentando procesar:", log_to_write.name)
+def _is_valid_number(value):
+    """
+    Comprueba que el valor sea numérico y finito.
+    Evita aceptar booleanos como números.
+    """
+    return (
+        isinstance(value, Real)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _validate_thermostat_log(log):
+    print("TRACE validate_thermostat_log")
+
+    temperature = log.get("temperature")
+    humidity = log.get("humidity")
+
+    if not _is_valid_number(temperature):
+        print("TRACE temperature no numérica")
+        return False
+
+    if not _is_valid_number(humidity):
+        print("TRACE humidity no numérica")
+        return False
+
+    if not 10 <= temperature <= 40:
+        print("TRACE temperature no válida")
+        return False
+
+    if not 10 <= humidity <= 95:
+        print("TRACE humidity no válida")
+        return False
+
+    return True
+
+
+def _validate_air_quality_log(log):
+    print("TRACE validate_air_quality_log")
+
+    co2_level = log.get("co2_level")
+    particle_level = log.get("particle_level")
+
+    if not _is_valid_number(co2_level):
+        print("TRACE co2_level no numérico")
+        return False
+
+    if not _is_valid_number(particle_level):
+        print("TRACE particle_level no numérico")
+        return False
+
+    if not 400 <= co2_level <= 5000:
+        print("TRACE calidad del aire: CO2 no válido")
+        return False
+
+    if not 0 <= particle_level <= 150:
+        print("TRACE calidad del aire: partículas no válidas")
+        return False
+
+    return True
+
+
+def _validate_log(log):
+    print("TRACE validate_log")
+
+    if not isinstance(log, dict):
+        print("TRACE el contenido del log no es un objeto JSON")
+        return False
+
+    required_fields = [
+        "log_id",
+        "producer_id",
+        "device_type",
+        "value_type"
+    ]
+
+    if not all(field in log for field in required_fields):
+        print("TRACE faltan campos obligatorios")
+        return False
+
+    if not isinstance(log["log_id"], str) or not log["log_id"]:
+        print("TRACE log_id no válido")
+        return False
+
+    if not isinstance(log["producer_id"], str) or not log["producer_id"]:
+        print("TRACE producer_id no válido")
+        return False
+
+    device_type = log["device_type"]
+
+    if device_type in [
+        "THERMOSTAT",
+        "THERMOSTAT_OLD1",
+        "THERMOSTAT_OLD2"
+    ]:
+        return _validate_thermostat_log(log)
+
+    elif device_type == "AIR_QUALITY":
+        return _validate_air_quality_log(log)
+
+    else:
+        print("TRACE device_type desconocido")
+        return False
+
+
+def _move_rejected_log(log_path):
+    """
+    Mueve un archivo rechazado a logs/not_valid.
+    Se ejecuta mientras el archivo está bloqueado.
+    """
+    print("TRACE move_rejected_log")
+
+    REJECTED_DIR.mkdir(parents=True, exist_ok=True)
+
+    destination = REJECTED_DIR / log_path.name
+
+    log_path.replace(destination)
+
+    print("TRACE fichero rechazado guardado:", destination.name)
+
+
+def _process_log(log_path):
+    """
+    Procesa un archivo JSON:
+    1. Adquiere el bloqueo.
+    2. Lee el contenido.
+    3. Valida el log.
+    4. Guarda los válidos en MongoDB.
+    5. Mueve los inválidos a not_valid.
+    """
+
+    print("TRACE process_log:", log_path.name)
+
+    lock = FileLock(
+        str(log_path) + ".lock",
+        timeout=LOCK_TIMEOUT_SECONDS
+    )
 
     connection = None
 
     try:
-        with open(log_to_write, "r", encoding="utf-8") as json_file:
-            log = json.load(json_file)
+        with lock:
 
-        connection = DBConnection.get_connection()
+            # Comprobar que el archivo sigue existiendo
+            if not log_path.exists():
+                print("TRACE el archivo ya no existe")
+                return "NOT_FOUND"
 
-        collection = connection["test"]["domotic_log"]
+            # Leer el JSON
+            try:
+                with open(log_path, "r", encoding="utf-8") as json_file:
+                    log = json.load(json_file)
 
-        insert_result = collection.insert_one(log)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                print("TRACE JSON corrupto:", log_path.name)
+                _move_rejected_log(log_path)
+                return "REJECTED"
 
-        if insert_result.acknowledged and insert_result.inserted_id:
+            # Validar el contenido
+            if not _validate_log(log):
+                _move_rejected_log(log_path)
+                return "REJECTED"
 
-            print("*TRACE* Log insertado correctamente en MongoDB")
-            print("*TRACE* Log ID:", log["log_id"])
+            # Conectar con MongoDB
+            connection = DBConnection.get_connection()
 
-            log_to_write.unlink()
+            collection = connection["test"]["domotic_log"]
 
-            print("*TRACE* Fichero eliminado:", log_to_write.name)
+            # Insertar documento
+            insert_result = collection.insert_one(log)
 
-            return True
+            if insert_result.acknowledged:
+                print("TRACE log insertado correctamente en MongoDB")
+                print("TRACE log_id:", log["log_id"])
 
-        return False
+                # Eliminar archivo solo después de confirmar la inserción
+                log_path.unlink()
 
-    except Exception as error:
-        print("*ERROR* Error procesando el fichero:", log_to_write.name)
-        print("*ERROR*", error)
+                print("TRACE fichero eliminado:", log_path.name)
 
-        return False
+                return "PROCESSED"
+
+            print("TRACE MongoDB no confirmó la inserción")
+            return "ERROR"
+
+    except Timeout:
+        print("TRACE timeout: archivo bloqueado:", log_path.name)
+        return "LOCKED"
+
+    except PyMongoError as error:
+        print("TRACE error de MongoDB:", error)
+        return "ERROR"
+
+    except OSError as error:
+        print("TRACE error de acceso al archivo:", error)
+        return "ERROR"
 
     finally:
         if connection is not None:
@@ -52,32 +223,48 @@ def _write_log(log_to_write: Path):
 
 
 def main():
-    print("*TRACE* Iniciando domotic processor")
-    print("*TRACE* Directorio de logs:", LOGS_DIR)
+    print("Iniciando domotic processor")
+    print("Directorio de logs:", LOGS_DIR)
+    print("Ruta absoluta:", LOGS_DIR.resolve())
+    print("¿Existe la carpeta?:", LOGS_DIR.exists())
+    print("Archivos JSON encontrados:", list(LOGS_DIR.glob("*.json")))
 
-    logs_processed = 0
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    REJECTED_DIR.mkdir(parents=True, exist_ok=True)
 
     while True:
 
+        logs_processed = 0
+        not_valid_logs_processed = 0
+        logs_with_errors = 0
+
+        # Obtener los JSON pendientes
         pending_logs = sorted(LOGS_DIR.glob("*.json"))
 
-        if pending_logs:
+        if not pending_logs:
+            print("No hay logs pendientes")
+        else:
 
             for pending_log in pending_logs:
 
-                if _write_log(pending_log):
+                result = _process_log(pending_log)
+
+                if result == "PROCESSED":
                     logs_processed += 1
 
-            print("*TRACE* Se han procesado", logs_processed, "logs correctamente")
+                elif result == "REJECTED":
+                    not_valid_logs_processed += 1
 
-            logs_processed = 0
+                elif result == "ERROR":
+                    logs_with_errors += 1
 
-        else:
+        print("\n---------- RESUMEN ----------")
+        print(f"Logs guardados en MongoDB: {logs_processed}")
+        print(f"Logs rechazados: {not_valid_logs_processed}")
+        print(f"Logs con errores: {logs_with_errors}")
+        print("-----------------------------\n")
 
-            print("*TRACE* No hay más logs pendientes de procesamiento")
-            print("*TRACE* Esperando antes de volver a comprobar...")
-
-            time.sleep(PROCESSING_DELAY_SECONDS)
+        time.sleep(PROCESSING_DELAY_SECONDS)
 
 
 if __name__ == "__main__":

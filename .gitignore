@@ -1,0 +1,57 @@
+
+# =========================
+# PYTHON
+# =========================
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+# =========================
+# ENTORNOS VIRTUALES
+# =========================
+
+.venv/
+venv/
+env/
+ENV/
+
+# =========================
+# PYCHARM / IDE
+# =========================
+
+.idea/
+.vscode/
+
+# =========================
+# LOGS Y ARCHIVOS TEMPORALES
+# =========================
+
+*.log
+*.tmp
+*.lock
+
+# =========================
+# DATOS GENERADOS
+# =========================
+
+logs/*.json
+logs/not_valid/*.json
+producers/logs/
+processors/logs/
+
+# =========================
+# VARIABLES DE ENTORNO Y CREDENCIALES
+# =========================
+
+.env
+.env.*
+!.env.example
+
+# =========================
+# SISTEMA OPERATIVO
+# =========================
+
+.DS_Store
+Thumbs.db
+desktop.ini

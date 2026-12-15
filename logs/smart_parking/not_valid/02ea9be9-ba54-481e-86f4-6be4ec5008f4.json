@@ -1,0 +1,10 @@
+{
+    "log_id": "02ea9be9-ba54-481e-86f4-6be4ec5008f4",
+    "producer_id": "SENSOR-01",
+    "device_type": "PARKING_SENSOR",
+    "value_type": "OCCUPANCY",
+    "parking_id": "MAD-001",
+    "status": null,
+    "timestamp": "2026-12-15T15:27:41.614572+00:00",
+    "event_type": "INVALID"
+}

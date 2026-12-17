@@ -7,7 +7,7 @@ from pathlib import Path
 from filelock import FileLock, Timeout
 from pymongo.errors import PyMongoError
 
-from DBConnection import DBConnection
+from processors.DBConnection import DBConnection
 
 
 # Directorios del proyecto

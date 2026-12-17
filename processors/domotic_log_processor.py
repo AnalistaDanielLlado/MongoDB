@@ -7,7 +7,6 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 from pymongo.errors import PyMongoError
-
 from DBConnection import DBConnection
 
 
@@ -15,7 +14,7 @@ from DBConnection import DBConnection
 # CONFIGURACIÓN
 # ============================================================
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent
 LOGS_DIR = BASE_DIR / "logs"
 REJECTED_DIR = LOGS_DIR / "not_valid"
 

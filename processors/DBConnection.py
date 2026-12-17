@@ -5,7 +5,7 @@ class DBConnection:
     def get_connection():
         print("TRACE get_connection en db connection")
         connection = MongoClient(
-            host="localhost",
+            host="domotic-mongodb",
             port=27017
         )
         # for testing; remove after

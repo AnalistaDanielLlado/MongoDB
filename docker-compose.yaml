@@ -1,0 +1,46 @@
+services:
+  mongodb:
+    image: mongo
+    container_name: domotic-mongodb
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - domotic-mongodb-data:/data/db
+    networks:
+      - domotic-network
+
+  processor:
+    image: domotic-processor
+    container_name: domotic-processor
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - domotic-network
+
+  producer-1:
+    image: domotic-producer
+    container_name: domotic-producer-1
+    network_mode: none
+    volumes:
+      - ./logs:/app/logs
+
+  producer-2:
+    image: domotic-producer
+    container_name: domotic-producer-2
+    network_mode: none
+    volumes:
+      - ./logs:/app/logs
+
+  producer-3:
+    image: domotic-producer
+    container_name: domotic-producer-3
+    network_mode: none
+    volumes:
+      - ./logs:/app/logs
+volumes:
+  domotic-mongodb-data:
+    external: true
+
+networks:
+  domotic-network:
+    external: true
